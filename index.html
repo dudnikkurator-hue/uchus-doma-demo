@@ -941,7 +941,7 @@ accountForm.onsubmit = async event => {
     setCloudSession(result);
     syncStatus.textContent = 'Вход выполнен. Загружаем прогресс…';
     await syncProgress(true);
-  } catch {
+  } catch (error) {
     if (error.name === 'AbortError') syncStatus.textContent = 'Сервер входа не ответил за 12 секунд. Попробуйте ещё раз или проверьте другую сеть.';
     else if (!error.status) syncStatus.textContent = 'Браузер не смог связаться с сервером входа. Проверьте подключение и попробуйте снова.';
     else if (error.code === 'email_not_confirmed') syncStatus.textContent = 'Подтвердите почту перед входом.';
