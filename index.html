@@ -848,17 +848,17 @@ function mergeCloudProgress(remote, local) {
     const earlier = records[lesson.id];
     const current = local.records[lesson.id];
     if (!current) continue;
-    const tasks = Array.from({length:lesson.tasks.length}, (_, i) => {
+    const tasks = Array.from({length:Math.max(lesson.tasks.length, earlier?.tasks?.length || 0, current.tasks?.length || 0)}, (_, i) => {
       const a = earlier?.tasks?.[i];
       const b = current.tasks?.[i];
       if (!a || !b) return b || a || null;
       return {...(b.draft ? b : a), passed:a.passed || b.passed, hint:a.hint || b.hint,
         errors:[...new Set([...(a.errors || []),...(b.errors || [])])]};
     });
-    const position = tasks.findIndex(task => !task?.passed);
-    records[lesson.id] = {tasks, position:position < 0 ? tasks.length - 1 : position,
+    const position = tasks.slice(0,lesson.tasks.length).findIndex(task => !task?.passed);
+    records[lesson.id] = {tasks, position:position < 0 ? lesson.tasks.length - 1 : position,
       passed:position < 0, hint:tasks.some(task => task?.hint),
-      errors:tasks.flatMap((task,i) => (task?.errors || []).map(error => lesson.tasks[i].label + ' — ' + error))};
+      errors:tasks.flatMap((task,i) => (task?.errors || []).map(error => (lesson.tasks[i]?.label || `Задание ${i + 1}`) + ' — ' + error))};
   }
   return {records, active:local.active || remote?.active || null};
 }
@@ -888,15 +888,19 @@ function syncProgress(restore=false) {
         if (cloudSession?.user.id !== userId) return;
         const merged = mergeCloudProgress(row?.progress,state);
         try {
-          const written = row
+          const unchanged = row && JSON.stringify(mergeCloudProgress(row.progress,{records:{},active:null})) === JSON.stringify(merged);
+          const written = unchanged ? [row] : row
             ? await cloudRequest(filter + '&revision=eq.' + row.revision,{token,method:'PATCH',prefer:'return=representation',body:{progress:merged,revision:row.revision+1}})
             : await cloudRequest('/rest/v1/study_progress',{token,method:'POST',prefer:'return=representation',body:{user_id:userId,progress:merged}});
           if (!written?.length) continue;
           if (cloudSession?.user.id !== userId) return;
-          if (restore) {
-            state = mergeCloudProgress(merged,state);
-            localStorage.setItem(key,JSON.stringify(state));
-            home();
+          if (restore && app.querySelector('.grid')) {
+            const updated = mergeCloudProgress(merged,state);
+            if (JSON.stringify(updated) !== JSON.stringify(state)) {
+              state = updated;
+              localStorage.setItem(key,JSON.stringify(state));
+              home();
+            }
           }
           syncStatus.textContent = 'Прогресс сохранён в аккаунте.';
           return;
@@ -953,7 +957,13 @@ signOut.onclick = async () => {
   setCloudSession(null);
   syncStatus.textContent = 'Вы вышли из аккаунта. На этом устройстве доступна локальная копия прогресса.';
 };
-window.addEventListener('online',() => syncProgress());
+function refreshCloudProgress() {
+  if (document.visibilityState === 'visible' && cloudSession) syncProgress(true);
+}
+window.addEventListener('online',refreshCloudProgress);
+window.addEventListener('focus',refreshCloudProgress);
+document.addEventListener('visibilitychange',refreshCloudProgress);
+setInterval(refreshCloudProgress,15000);
 home();
 setCloudSession(cloudSession);
 const callback = new URLSearchParams(location.hash.slice(1));
