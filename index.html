@@ -802,7 +802,7 @@ const newTopics = [
       ['Сравни −4 и −9.', '>', 'Определи, какая из отрицательных точек ближе к нулю.', '−4 расположено правее −9.'],
       ['Сравни 0 и −1.', '>', 'Где находится ноль относительно отрицательных чисел?', 'Ноль больше любого отрицательного числа.'],
       ['Сравни −1,7 и −1,2.', '<', 'Сравни расстояния до нуля и учти отрицательные знаки.', '−1,7 находится левее −1,2.'],
-      ['Какое число больше: −0,6 или −0,06?', '-0.06|−0.06', 'Запиши оба числа с двумя знаками после запятой.', '−0,06 ближе к нулю, чем −0,60.'],
+      ['Какое число больше: −0,6 или −0,06?', '-0.06|-0.06>-0.6|-0.6<-0.06|-0.06>-0.60|-0.60<-0.06', 'Запиши оба числа с двумя знаками после запятой.', '−0,06 ближе к нулю, чем −0,60.', 'Введи большее число или запиши неравенство целиком. Можно использовать запятую или точку.'],
       ['Упорядочи −2, 4, 0 от меньшего к большему. Введи числа через пробел.', '-2 0 4|−2 0 4', 'Мысленно отметь числа на прямой слева направо.', 'Порядок такой: −2, 0, 4.']
     ], [
       ['Сравни −12 и −8.', '<', 'Какое из чисел лежит левее?', '−12 дальше от нуля влево, чем −8.'],
@@ -929,8 +929,8 @@ for (const [subject, title, pages, bookPart, example, theory, format, practice, 
       ...(isHomework
         ? {homework:true, reading:`Повтори урок «${title}», с. ${pages}${bookPart ? ' (часть ' + bookPart + ')' : ''}, и реши задания.`}
         : {example}),
-      tasks:exercises.map(([task, answers, hint, explain], index) => ({
-        label:`Задание ${index + 1}`, task, answers:answers.split('|'), format, hint, explain, theory
+      tasks:exercises.map(([task, answers, hint, explain, answerFormat = format], index) => ({
+        label:`Задание ${index + 1}`, task, answers:answers.split('|'), format:answerFormat, hint, explain, theory
       }))
     });
   }
@@ -1285,9 +1285,15 @@ function openTaskLesson(item, index){
   app.querySelector('#answer').oninput = event => { attempt.draft = event.target.value; save(); };
   app.querySelector('form').onsubmit = event => {
     event.preventDefault();
-    const answer = attempt.draft.trim().toLowerCase().replace(/,/g,'.').replace(/\s+/g,' ').replace(/\s*([:;/%])\s*/g,'$1');
+    let answer = attempt.draft.trim().toLowerCase().replace(/,/g,'.').replace(/\s+/g,' ').replace(/\s*([:;/%])\s*/g,'$1');
     if (!answer) return;
-    if (task.answers.includes(answer)) {
+    let expected = task.answers;
+    if (item.course === courses[0]) {
+      const normalizeMath = value => value.replace(/[−–]/g,'-').replace(/\s*([<>])\s*/g,'$1');
+      answer = normalizeMath(answer);
+      expected = expected.map(normalizeMath);
+    }
+    if (expected.includes(answer)) {
       celebrate(event.currentTarget.querySelector('.primary'));
       attempt.passed = true;
       attempt.feedback = 'Верно! ' + task.explain;
